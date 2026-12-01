@@ -10,9 +10,9 @@ const UserModels = require('../models/signUpModel')
 const { generateOtp, maskEmail } = require('./signUpController')
 const { sendOtpEmail } = require('../utils/emailService')
 const UserOtpVerificationModel = require('../models/userOtpVerificationModel')
+const { getCookieOptions } = require('../utils/cookieOptions')
 
 const postUserLogin = async (req, res) => {
-  const isProduction = process.env.NODE_ENV === 'production' || !!process.env.PORT
 
   // converting @gmail.com domain into lowercase to match with database
   const email = await ConvertEmail(req.body.email)
@@ -42,13 +42,9 @@ const postUserLogin = async (req, res) => {
     const otp_Code = Math.floor(Math.random() * 9000 + 1000)
     const hashed_otpCode = await generateOtp(otp_Code)
 
-    res.cookie('otp-cookie', userId, {
-      path: '/', //1000ms * sec * min * hr ->
+    res.cookie('otp-cookie', userId, getCookieOptions({
       expires: new Date(Date.now() + 1000 * 60 * 60 * 24), // 24hr otp cookie that stores userId
-      httpOnly: true,
-      sameSite: isProduction ? 'none' : 'lax',
-      secure: isProduction ? true : false,
-    })
+    }))
 
     await UserOtpVerificationModel.findOneAndUpdate(
       { userId: userId },
@@ -61,13 +57,13 @@ const postUserLogin = async (req, res) => {
 
     const maskedEmail = await maskEmail(email)
 
-    res.status(StatusCodes.BAD_REQUEST).json({
+    await sendOtpEmail(email, otp_Code)
+
+    return res.status(StatusCodes.BAD_REQUEST).json({
       success: false,
       message: `Email not Verified ! OTP Verification code re-sended to email ${maskedEmail}`,
       ENTER_OTP: true,
     })
-
-    await sendOtpEmail(email, otp_Code)
   }
 
   // Generating json web token on success login
@@ -84,14 +80,9 @@ const postUserLogin = async (req, res) => {
     }
   )
 
-  res.cookie('access-cookie', jwt_token, {
-    path: '/',
-    //1000ms * sec * min * hr ->
+  res.cookie('access-cookie', jwt_token, getCookieOptions({
     expires: new Date(Date.now() + 1000 * 60 * 60 * 24),
-    httpOnly: true,
-    sameSite: isProduction ? 'none' : 'lax',
-    secure: isProduction ? true : false,
-  })
+  }))
 
   // Generating Refresh Token
   const refresh_token = await jwt.sign(
@@ -107,13 +98,9 @@ const postUserLogin = async (req, res) => {
     }
   )
 
-  res.cookie('refresh-cookie', refresh_token, {
-    path: '/',
+  res.cookie('refresh-cookie', refresh_token, getCookieOptions({
     expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365), //365days Cookie Expiry
-    httpOnly: true,
-    sameSite: isProduction ? 'none' : 'lax',
-    secure: isProduction ? true : false,
-  })
+  }))
 
   return res.status(StatusCodes.OK).json({
     success: true,

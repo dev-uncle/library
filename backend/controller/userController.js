@@ -6,6 +6,7 @@ const bcrypt = require('bcrypt')
 const { generateOtp, maskEmail, sendEmail } = require('./signUpController')
 const UserOtpVerificationModel = require('../models/userOtpVerificationModel')
 const postLogout = require('./logoutController')
+const { getCookieOptions, getClearCookieOptions } = require('../utils/cookieOptions')
 
 // Fetch all USERS data + check book return status and FINE Charge
 const getAllUsers = async (req, res) => {
@@ -97,21 +98,19 @@ const patchUserDetail = async (req, res) => {
       // If user gives new Email
     } else {
       const cookiesToClear = ['access-cookie', 'otp-cookie', 'refresh-cookie']
+      const clearOpts = getClearCookieOptions()
 
       // Loop through the array of cookie names and clear each one
       cookiesToClear.forEach((cookieName) => {
-        res.clearCookie(cookieName)
+        res.clearCookie(cookieName, clearOpts)
       })
 
       const otp_Code = Math.floor(Math.random() * 9000 + 1000)
       const hashed_otpCode = await generateOtp(otp_Code)
 
-      res.cookie('otp-cookie', userId, {
-        path: '/', //1000ms * sec * min * hr ->
+      res.cookie('otp-cookie', userId, getCookieOptions({
         expires: new Date(Date.now() + 1000 * 60 * 60 * 24), // 24hr otp cookie that stores userId
-        httpOnly: true,
-        sameSite: 'lax',
-      })
+      }))
 
       await UserOtpVerificationModel.findOneAndUpdate(
         { userId: userId },

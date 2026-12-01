@@ -11,8 +11,11 @@ const {
 
 const adminAuthorization = async (req, res, next) => {
   try {
-    // Get the JWT token from the cookie
-    const token = req.cookies['access-cookie']
+    // Get the JWT token from cookie or Authorization header fallback
+    let token = req.cookies['access-cookie']
+    if (!token && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+      token = req.headers.authorization.split(' ')[1]
+    }
 
     if (!token) {
       return tokenNotAvailable(req, res)

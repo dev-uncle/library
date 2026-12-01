@@ -10,6 +10,7 @@ const {
   sendEmail,
   maskEmail,
 } = require('./signUpController')
+const { getCookieOptions } = require('../utils/cookieOptions')
 
 const updateUserEmail = async (req, res) => {
   const { userId, newEmail } = req.body
@@ -30,12 +31,9 @@ const updateUserEmail = async (req, res) => {
     }
   )
 
-  res.cookie('otp-cookie', userId, {
-    path: '/', //1000ms * sec * min * hr ->
+  res.cookie('otp-cookie', userId, getCookieOptions({
     expires: new Date(Date.now() + 1000 * 60 * 60 * 24), // 24hr otp cookie that stores userId
-    httpOnly: true,
-    sameSite: 'lax',
-  })
+  }))
 
   await UserModel.findByIdAndUpdate({ _id: userId }, { email: newEmail })
 

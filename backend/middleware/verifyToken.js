@@ -2,6 +2,7 @@
 // If token has expired than validates the token and it creates new refresh Token
 const jwt = require('jsonwebtoken')
 const UserModel = require('../models/signUpModel')
+const { getCookieOptions, getClearCookieOptions } = require('../utils/cookieOptions')
 
 const {
   cookieNotAvailable,
@@ -42,8 +43,9 @@ const verifyToken = async (req, res, next) => {
               if (decodedRefreshToken) {
                 const userExists = await UserModel.findById(id)
                 if (!userExists) {
-                  res.clearCookie('access-cookie')
-                  res.clearCookie('refresh-cookie')
+                  const clearOpts = getClearCookieOptions()
+                  res.clearCookie('access-cookie', clearOpts)
+                  res.clearCookie('refresh-cookie', clearOpts)
                   return res.status(401).json({ success: false, message: 'User session not found. Please log in again.' })
                 }
                 // Generate a new access token
@@ -58,14 +60,9 @@ const verifyToken = async (req, res, next) => {
                   { expiresIn: process.env.JWT_LIFE } // Short-lived access token
                 )
 
-                const isProduction = process.env.NODE_ENV === 'production' || !!process.env.PORT;
-                res.cookie('access-cookie', newAccessToken, {
-                  path: '/',
+                res.cookie('access-cookie', newAccessToken, getCookieOptions({
                   expires: new Date(Date.now() + 1000 * 60 * 60 * 24),
-                  httpOnly: true,
-                  sameSite: isProduction ? 'none' : 'lax',
-                  secure: isProduction ? true : false,
-                })
+                }))
                 req.userId = id
                 req.userEmail = email
                 req.username = username
@@ -88,8 +85,9 @@ const verifyToken = async (req, res, next) => {
       // Token is valid, check if user exists in database and proceed
       const userExists = await UserModel.findById(payload.id)
       if (!userExists) {
-        res.clearCookie('access-cookie')
-        res.clearCookie('refresh-cookie')
+        const clearOpts = getClearCookieOptions()
+        res.clearCookie('access-cookie', clearOpts)
+        res.clearCookie('refresh-cookie', clearOpts)
         return res.status(401).json({ success: false, message: 'User session not found. Please log in again.' })
       }
 

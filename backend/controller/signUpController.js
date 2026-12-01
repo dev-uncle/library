@@ -4,6 +4,7 @@ const UserModel = require('../models/signUpModel')
 const bcrypt = require('bcrypt')
 const UserOtpVerificationModel = require('../models//userOtpVerificationModel')
 const { sendOtpEmail, sendWelcomeEmail } = require('../utils/emailService')
+const { getCookieOptions } = require('../utils/cookieOptions')
 
 // Masking Email
 const maskEmail = async (email) => {
@@ -58,8 +59,6 @@ const postUserSignup = async (req, res) => {
   // Check if user already registered
   const checkPrevUser = await UserModel.findOne({ email }).select('-password')
 
-  const isProduction = process.env.NODE_ENV === 'production' || !!process.env.PORT;
-
   if (!checkPrevUser || checkPrevUser === null) {
     const result = await UserModel.create({
       username,
@@ -69,13 +68,9 @@ const postUserSignup = async (req, res) => {
       userType,
     })
 
-    res.cookie('otp-cookie', result.id, {
-      path: '/', //1000ms * sec * min * hr ->
+    res.cookie('otp-cookie', result.id, getCookieOptions({
       expires: new Date(Date.now() + 1000 * 60 * 60 * 24), // 24hr otp cookie that stores userId
-      httpOnly: true,
-      sameSite: isProduction ? 'none' : 'lax',
-      secure: isProduction ? true : false,
-    })
+    }))
 
     await UserOtpVerificationModel.create({
       userId: result.id,
@@ -85,13 +80,13 @@ const postUserSignup = async (req, res) => {
       expiresAt: new Date(Date.now() + 1000 * 60),
     })
 
-    res.status(200).json({
+    await sendOtpEmail(email, otp_Code)
+
+    return res.status(200).json({
       success: true,
       message: `Verify Email ! OTP Verification code sended to email ${maskedEmail}`,
       ENTER_OTP: true,
     })
-
-    await sendOtpEmail(email, otp_Code)
   }
 
   if (checkPrevUser && checkPrevUser.emailVerified == true) {
@@ -101,13 +96,9 @@ const postUserSignup = async (req, res) => {
       GOTO_LOGIN: true,
     })
   } else if (checkPrevUser && checkPrevUser.emailVerified == false) {
-    res.cookie('otp-cookie', checkPrevUser.id, {
-      path: '/', //1000ms * sec * min * hr ->
+    res.cookie('otp-cookie', checkPrevUser.id, getCookieOptions({
       expires: new Date(Date.now() + 1000 * 60 * 60 * 24), // 24hr otp cookie that stores userId
-      httpOnly: true,
-      sameSite: isProduction ? 'none' : 'lax',
-      secure: isProduction ? true : false,
-    })
+    }))
 
     await UserOtpVerificationModel.findOneAndUpdate(
       { userId: checkPrevUser.id },
@@ -118,13 +109,13 @@ const postUserSignup = async (req, res) => {
       }
     )
 
-    res.status(200).json({
+    await sendOtpEmail(email, otp_Code)
+
+    return res.status(200).json({
       success: true,
       message: `Email Already Exists ! Verify Email,OTP Verification code sended to email ${maskedEmail}`,
       ENTER_OTP: true,
     })
-
-    await sendOtpEmail(email, otp_Code)
   }
 }
 
@@ -168,7 +159,18 @@ const verifyEmail = async (req, res) => {
 const resendOtpCode = async (req, res) => {
   const userId = req.cookies['otp-cookie']
 
+  if (!userId) {
+    return res
+      .status(400)
+      .json({ success: false, message: `OTP session expired or missing. Please try again.` })
+  }
+
   const getUserData = await UserModel.findById({ _id: userId })
+  if (!getUserData) {
+    return res
+      .status(404)
+      .json({ success: false, message: `User not found.` })
+  }
 
   if (getUserData.emailVerified == true) {
     return res.status(200).json({
@@ -181,7 +183,7 @@ const resendOtpCode = async (req, res) => {
   const getTokenData = await UserOtpVerificationModel.findOne({ userId })
 
   // OTP Code isnt Expired yet so , dont send another OTP (Handle SPAMS)
-  if (new Date() < getTokenData.expiresAt) {
+  if (getTokenData && new Date() < getTokenData.expiresAt) {
     return res.status(200).json({
       success: true,
       message: `OTP Code Already Sended !`,

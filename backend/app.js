@@ -33,12 +33,29 @@ const adminHomePageInfoRouter = require("./routes/adminHomePageInfoRoute");
 const CustomError = require("./errorHandler/CustomError");
 const PageNotFound = require("./errorHandler/PageNotFound");
 
-// Allow CORS Policy
-// app.use(cors())
+// Trust reverse proxy (Render / Vercel / Railway) for secure cookies & headers
+app.set("trust proxy", 1);
 
-// For recieiving httpOnly cookies (uses environment origin in production)
-const corsOrigin = process.env.CORS_ORIGIN || "http://localhost:5173";
-app.use(cors({ credentials: true, origin: corsOrigin }));
+// For receiving httpOnly cookies (supports comma-separated origins in production)
+const rawCorsOrigin = process.env.CORS_ORIGIN || "http://localhost:5173";
+const allowedOrigins = rawCorsOrigin
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+app.use(
+  cors({
+    credentials: true,
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      const normalizedOrigin = origin.replace(/\/+$/, "");
+      if (allowedOrigins.includes("*") || allowedOrigins.includes(normalizedOrigin)) {
+        return callback(null, true);
+      }
+      return callback(new Error(`CORS policy blocked origin: ${origin}`));
+    },
+  })
+);
 
 app.use(cookieParser());
 
@@ -119,6 +136,15 @@ app.get("/api/algotest", algoTest);
 const QueryRouter = require("./utils/MongoDbQuery");
 app.use("/api/v1/query", QueryRouter);
 
+// Health check endpoints for Render
+app.get("/", (req, res) => {
+  res.status(200).json({ success: true, status: "ok", service: "library-backend" });
+});
+
+app.get("/health", (req, res) => {
+  res.status(200).json({ success: true, status: "healthy" });
+});
+
 app.use(CustomError);
 app.use(PageNotFound);
 
@@ -132,7 +158,8 @@ const InitiateServer = async () => {
       console.log(`server started at port ${port} . . . `)
     );
   } catch (error) {
-    console.log("ERROR IN SERVER");
+    console.error("ERROR IN SERVER:", error.message);
+    process.exit(1);
   }
 };
 

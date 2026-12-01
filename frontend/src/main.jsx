@@ -21,7 +21,7 @@ axios.interceptors.request.use(
   }
 );
 
-export const backend_server = import.meta.env.VITE_BACKEND_URL || `http://localhost:5000`;
+export const backend_server = (import.meta.env.VITE_BACKEND_URL || `http://localhost:5000`).replace(/\/+$/, '');
 
 ReactDOM.createRoot(document.getElementById("root")).render(<App></App>);
 // <React.StrictMode>
